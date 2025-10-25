@@ -1,28 +1,38 @@
 import { Formik, Form, Field, ErrorMessage as FormikError } from 'formik';
 import * as Yup from 'yup';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { createNote, type CreateNotePayload } from '../../services/noteService';
 import type { NoteTag } from '../../types/note';
 import css from './NoteForm.module.css';
 
 export interface NoteFormProps {
-  onSubmit: (payload: { title: string; content: string; tag: NoteTag }) => void;
-  isSubmitting?: boolean;
   onCancel: () => void;
 }
 
 const tags: NoteTag[] = ['Todo', 'Work', 'Personal', 'Meeting', 'Shopping'];
 
 const schema = Yup.object({
-  title: Yup.string().min(3, 'Мінімум 3 символи').max(50, 'Максимум 50 символів').required('Обов’язкове поле'),
-  content: Yup.string().max(500, 'Максимум 500 символів'),
-  tag: Yup.mixed<NoteTag>().oneOf(tags, 'Невірний тег').required('Обов’язкове поле'),
+  title: Yup.string().min(3).max(50).required(),
+  content: Yup.string().max(500),
+  tag: Yup.mixed<NoteTag>().oneOf(tags).required(),
 });
 
-export default function NoteForm({ onSubmit, isSubmitting, onCancel }: NoteFormProps) {
+export default function NoteForm({ onCancel }: NoteFormProps) {
+  const queryClient = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: (payload: CreateNotePayload) => createNote(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notes'] });
+      onCancel();
+    },
+  });
+
   return (
     <Formik
       initialValues={{ title: '', content: '', tag: 'Todo' as NoteTag }}
       validationSchema={schema}
-      onSubmit={(values) => onSubmit(values)}
+      onSubmit={(values) => mutation.mutate(values)}
     >
       {({ isValid }) => (
         <Form className={css.form}>
@@ -54,8 +64,12 @@ export default function NoteForm({ onSubmit, isSubmitting, onCancel }: NoteFormP
             <button type="button" className={css.cancelButton} onClick={onCancel}>
               Cancel
             </button>
-            <button type="submit" className={css.submitButton} disabled={!isValid || isSubmitting}>
-              Create note
+            <button
+              type="submit"
+              className={css.submitButton}
+              disabled={!isValid || mutation.isPending}
+            >
+              {mutation.isPending ? 'Creating...' : 'Create note'}
             </button>
           </div>
         </Form>
